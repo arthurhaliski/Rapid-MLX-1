@@ -251,6 +251,110 @@ class TestQwenToolParser:
         assert [tc["function"]["name"] for tc in emitted] == ["read", "write"]
         assert [tc["index"] for tc in emitted] == [0, 1]
 
+    def test_degraded_parameter_blocks_promote_to_structured_call(self, parser):
+        text = (
+            "[Parameter: command]\n"
+            "python3 -c \"assert 1 + 1 == 2\"\n"
+            "[Parameter: timeout]\n30\n"
+            "[/shell]"
+        )
+
+        result = parser.extract_tool_calls(text)
+
+        assert result.tools_called is True
+        assert result.content is None
+        assert result.tool_calls[0]["name"] == "shell"
+        assert json.loads(result.tool_calls[0]["arguments"]) == {
+            "command": 'python3 -c "assert 1 + 1 == 2"',
+            "timeout": 30,
+        }
+
+    def test_degraded_parameter_block_streams_without_marker_leak(self, parser):
+        chunks = [
+            "[",
+            "Parameter: command]",
+            "\npython3 -c \"assert True\"\n",
+            "[/shell]",
+        ]
+        previous = ""
+        content = []
+        emitted = []
+        for chunk in chunks:
+            current = previous + chunk
+            result = parser.extract_tool_calls_streaming(
+                previous_text=previous,
+                current_text=current,
+                delta_text=chunk,
+                request={"tools": []},
+            )
+            if result and "content" in result:
+                content.append(result["content"])
+            if result and "tool_calls" in result:
+                emitted.extend(result["tool_calls"])
+            previous = current
+
+        assert "".join(content) == ""
+        assert [tc["function"]["name"] for tc in emitted] == ["shell"]
+        assert json.loads(emitted[0]["function"]["arguments"]) == {
+            "command": 'python3 -c "assert True"'
+        }
+
+    def test_unclosed_parameter_prose_is_not_a_tool_call(self, parser):
+        text = "Document the literal marker [Parameter: value] for users."
+
+        result = parser.extract_tool_calls(text)
+
+        assert result.tools_called is False
+        assert result.content == text
+
+    @pytest.mark.parametrize(
+        "chunks",
+        [
+            ["[", "Calling", " tool", ': read({"x":1})]'],
+            ["<", "tool_", "call>", '{"name":"read","arguments":{"x":1}}', "</tool_call>"],
+        ],
+    )
+    def test_streaming_holds_split_tool_opener(self, parser, chunks):
+        """A token-split opener must never leak a partial marker as content."""
+        previous = ""
+        content = []
+        emitted = []
+        for chunk in chunks:
+            current = previous + chunk
+            result = parser.extract_tool_calls_streaming(
+                previous_text=previous,
+                current_text=current,
+                delta_text=chunk,
+                request={"tools": []},
+            )
+            if result and "content" in result:
+                content.append(result["content"])
+            if result and "tool_calls" in result:
+                emitted.extend(result["tool_calls"])
+            previous = current
+
+        assert "".join(content) == ""
+        assert [tc["function"]["name"] for tc in emitted] == ["read"]
+
+    def test_streaming_releases_false_opener_prefix_as_content(self, parser):
+        previous = ""
+        content = []
+        for chunk in ["Use [", "brackets] normally."]:
+            current = previous + chunk
+            result = parser.extract_tool_calls_streaming(
+                previous_text=previous,
+                current_text=current,
+                delta_text=chunk,
+            )
+            if result and "content" in result:
+                content.append(result["content"])
+            previous = current
+
+        assert "".join(content) == "Use [brackets] normally."
+
+    def test_streaming_flushes_partial_opener_at_eof(self, parser):
+        assert parser.flush_held_content("ordinary text[") == "["
+
     def test_streaming_single_tool_unchanged(self, parser):
         """Regression guard: single tool case (the common path) still works."""
         chunks = [

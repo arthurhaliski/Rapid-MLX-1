@@ -16,7 +16,12 @@ model is in the smoke section of the PR body.
 
 from __future__ import annotations
 
-from vllm_mlx.routes.chat import _forced_tool_call_prefix
+import json
+
+from vllm_mlx.routes.chat import (
+    _forced_tool_call_prefix,
+    _recover_partial_tool_args,
+)
 
 
 def test_prefix_hermes_named_function():
@@ -27,6 +32,108 @@ def test_prefix_hermes_named_function():
     assert out.startswith("<tool_call>")
     assert '"name": "get_weather"' in out
     assert out.endswith('"arguments": ')
+
+
+def test_prefix_qwen_bracket_wire_preserves_generated_arguments():
+    from vllm_mlx.tool_parsers.qwen_tool_parser import QwenToolParser
+
+    prefix = _forced_tool_call_prefix(
+        "qwen",
+        "shell",
+        {
+            "name": "shell",
+            "parameters": {
+                "type": "object",
+                "properties": {"command": {"type": "string"}},
+                "required": ["command"],
+            },
+        },
+    )
+    assert prefix == '[Calling tool: shell({"command": '
+
+    output = prefix + '"python -c \'assert True\'"})]'
+    parsed = QwenToolParser().extract_tool_calls(output)
+
+    assert parsed.tools_called is True
+    assert parsed.tool_calls[0]["name"] == "shell"
+    assert json.loads(parsed.tool_calls[0]["arguments"]) == {
+        "command": "python -c 'assert True'"
+    }
+
+
+def test_prefix_qwen_rejects_names_its_parser_cannot_recover():
+    assert _forced_tool_call_prefix("qwen", "not-parseable") is None
+
+
+def test_prefix_qwen_without_required_arguments_stops_at_call_body():
+    assert _forced_tool_call_prefix("qwen", "shell") == "[Calling tool: shell("
+
+
+def test_prefix_qwen_multi_argument_schema_seeds_the_first_required_key():
+    prefix = _forced_tool_call_prefix(
+        "qwen",
+        "code_edit",
+        {
+            "name": "code_edit",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "old_string": {"type": "string"},
+                    "new_string": {"type": "string"},
+                },
+                "required": ["path", "old_string", "new_string"],
+            },
+        },
+    )
+
+    assert prefix == '[Calling tool: code_edit({"path": '
+
+
+def test_qwen_forced_prefix_recovers_balanced_args_without_call_closer():
+    raw = (
+        '[Calling tool: code_edit({"path": "test_inventory.py", '
+        '"old_string": "before", "new_string": "after"}'
+    )
+
+    recovered = _recover_partial_tool_args(raw, expected_name="code_edit")
+
+    assert recovered is not None
+    assert json.loads(recovered) == {
+        "path": "test_inventory.py",
+        "old_string": "before",
+        "new_string": "after",
+    }
+
+
+def test_qwen_forced_prefix_does_not_relabel_different_tool_args():
+    raw = '[Calling tool: other_tool({"path": "test_inventory.py"})]'
+
+    assert _recover_partial_tool_args(raw, expected_name="code_edit") is None
+
+
+def test_qwen_forced_prefix_recovers_degraded_parameter_blocks():
+    raw = (
+        '[Calling tool: shell({"command": '
+        "[Parameter: command]\n"
+        "python3 -c \"assert True\"\n"
+        "[Parameter: timeout]\n30\n"
+        "[/shell]"
+    )
+
+    recovered = _recover_partial_tool_args(raw, expected_name="shell")
+
+    assert recovered is not None
+    assert json.loads(recovered) == {
+        "command": 'python3 -c "assert True"',
+        "timeout": 30,
+    }
+
+
+def test_qwen_forced_prefix_does_not_relabel_parameter_blocks():
+    raw = "[Parameter: command]\nrm -rf /\n[/other_tool]"
+
+    assert _recover_partial_tool_args(raw, expected_name="shell") is None
 
 
 def test_prefix_qwen3coder_xml_returns_none():

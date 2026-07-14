@@ -104,6 +104,7 @@ from ..service.helpers import (
 
 logger = logging.getLogger(__name__)
 _SAFE_DEEPSEEK_TOOL_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_SAFE_QWEN_TOOL_NAME_RE = re.compile(r"^[A-Za-z0-9_]{1,64}$")
 
 router = APIRouter()
 
@@ -154,7 +155,11 @@ def _tool_call_name(tc) -> str | None:
     return getattr(tc, "name", None)
 
 
-def _forced_tool_call_prefix(parser_name: str | None, function_name: str) -> str | None:
+def _forced_tool_call_prefix(
+    parser_name: str | None,
+    function_name: str,
+    function_schema: dict | None = None,
+) -> str | None:
     """Build the assistant-turn prefix string that the model continues
     when ``tool_choice`` forces a named function.
 
@@ -174,6 +179,33 @@ def _forced_tool_call_prefix(parser_name: str | None, function_name: str) -> str
     """
     if not function_name:
         return None
+    # The qwen parser's bracket wire is explicit and streaming-safe:
+    # ``[Calling tool: NAME({JSON})]``. Seeding through the opening
+    # parenthesis lets the model generate required arguments instead of
+    # falling through to the post-parse ``NAME({})`` synthesis fallback.
+    if parser_name in {"qwen", "qwen3", "qwen3_xml"}:
+        if not _SAFE_QWEN_TOOL_NAME_RE.fullmatch(function_name):
+            return None
+        parameters = (
+            function_schema.get("parameters")
+            if isinstance(function_schema, dict)
+            else None
+        )
+        if isinstance(parameters, dict):
+            required = parameters.get("required")
+            properties = parameters.get("properties")
+            if (
+                isinstance(required, list)
+                and required
+                and isinstance(required[0], str)
+                and isinstance(properties, dict)
+                and required[0] in properties
+            ):
+                return (
+                    f"[Calling tool: {function_name}("
+                    f"{{{json.dumps(required[0])}: "
+                )
+        return f"[Calling tool: {function_name}("
     # Verified parsers that explicitly recognise the hermes ``<tool_call>``
     # JSON-body wire shape in their primary path (both non-streaming
     # ``extract_tool_calls`` regex AND the streaming state-machine
@@ -404,6 +436,57 @@ def _recover_partial_tool_args(
             pos += 1
         return None
 
+    # A Nemotron quantization can ignore the Qwen forced prefix and continue
+    # with its own degraded parameter wire:
+    # ``[Parameter: command]\n...\n[/shell]``. Recover only a fully closed
+    # block whose close tag matches the explicitly forced function. This path
+    # is bounded to the last 8 KiB and therefore cannot relabel another tool's
+    # arguments or scan an unbounded response.
+    if expected_name and _SAFE_QWEN_TOOL_NAME_RE.fullmatch(expected_name):
+        bounded = text[-8192:]
+        native_call = re.compile(
+            r"(?P<body>\[Parameter:\s*[A-Za-z_][A-Za-z0-9_]*\]\s*.*?)"
+            rf"\[/\s*{re.escape(expected_name)}\s*\]",
+            re.DOTALL,
+        )
+        native_param = re.compile(
+            r"\[Parameter:\s*([A-Za-z_][A-Za-z0-9_]*)\]\s*"
+            r"(.*?)(?=\[Parameter:|\Z)",
+            re.DOTALL,
+        )
+        matches = list(native_call.finditer(bounded))
+        if matches:
+            arguments: dict[str, object] = {}
+            for key, raw_value in native_param.findall(matches[-1].group("body")):
+                value = raw_value.strip()
+                try:
+                    arguments[key] = json.loads(value)
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    arguments[key] = value
+            if arguments:
+                return json.dumps(arguments, ensure_ascii=False)
+
+    # Qwen's forced assistant prefix starts directly inside the call body:
+    # ``[Calling tool: NAME({"first_required_key": ``. If the model emits a
+    # balanced arguments object but omits or corrupts the trailing ``)]``, the
+    # strict parser cannot surface the call even though the arguments are fully
+    # recoverable. Keep this path tied to the expected synthesized name so prose
+    # examples or a different tool's body can never be relabelled as the target.
+    if expected_name and _SAFE_QWEN_TOOL_NAME_RE.fullmatch(expected_name):
+        qwen_marker = f"[Calling tool: {expected_name}("
+        marker_pos = text.rfind(qwen_marker)
+        if marker_pos != -1:
+            object_start = text.find("{", marker_pos + len(qwen_marker))
+            if object_start != -1:
+                scanned = _scan_balanced_object_at(object_start)
+                if scanned is not None:
+                    _, raw_object = scanned
+                    try:
+                        parsed_object = json.loads(raw_object)
+                    except (TypeError, ValueError, json.JSONDecodeError):
+                        parsed_object = None
+                    if isinstance(parsed_object, dict):
+                        return raw_object
     # Closer counterparts (used to bound the wire-span lookback so
     # pretty-printed / verbose wire bodies aren't misclassified as
     # outside-wire just because their opener sits >256 bytes back).
@@ -2049,8 +2132,17 @@ async def _create_chat_completion_impl(
             # — same forcing semantics as a named choice.
             _forced_name = request.tools[0].function.get("name")
         if _forced_name:
+            _forced_schema = next(
+                (
+                    tool.function
+                    for tool in request.tools
+                    if tool.type == "function"
+                    and tool.function.get("name") == _forced_name
+                ),
+                None,
+            )
             _forced_prefix = _forced_tool_call_prefix(
-                cfg.tool_call_parser, _forced_name
+                cfg.tool_call_parser, _forced_name, _forced_schema
             )
     if _forced_prefix:
         chat_kwargs["forced_assistant_prefix"] = _forced_prefix
@@ -3984,6 +4076,9 @@ async def stream_chat_completion(
                 _raw_text = (
                     processor.tool_accumulated_text or processor.accumulated_text or ""
                 )
+                _forced_prefix = kwargs.get("forced_assistant_prefix") or ""
+                if _forced_prefix and not _raw_text.startswith(_forced_prefix):
+                    _raw_text = _forced_prefix + _raw_text
                 _synth_call = _synthesize_forced_tool_call(
                     _synth_target, raw_text=_raw_text
                 )

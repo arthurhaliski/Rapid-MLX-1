@@ -5,6 +5,7 @@ Qwen tool call parser for rapid-mlx.
 Handles Qwen's tool calling formats:
 - XML style: <tool_call>{"name": "func", "arguments": {...}}</tool_call>
 - Bracket style: [Calling tool: func_name({"arg": "value"})]
+- Degraded parameter style: [Parameter: arg]\nvalue\n[/func_name]
 """
 
 import json
@@ -33,6 +34,8 @@ class QwenToolParser(ToolParser):
     Supports multiple Qwen tool call formats:
     - XML: <tool_call>{"name": "func", "arguments": {...}}</tool_call>
     - Bracket: [Calling tool: func_name({"arg": "value"})]
+    - Parameter blocks ending in a function close tag. Some Nemotron
+      quantizations emit this degraded shape after a Qwen-style turn.
 
     Used when --enable-auto-tool-choice --tool-call-parser qwen are set.
 
@@ -45,13 +48,70 @@ class QwenToolParser(ToolParser):
     through api.tool_calling.parse_tool_calls.
     """
 
-    EXPECTED_WIRE_FORMATS = ("tool_call_json", "calling_tool_text")
+    EXPECTED_WIRE_FORMATS = (
+        "tool_call_json",
+        "calling_tool_text",
+        "parameter_block_text",
+    )
 
     # Pattern for XML-style: <tool_call>{"json"}</tool_call>
     XML_PATTERN = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
 
     # Pattern for bracket-style: [Calling tool: func_name({...})]
     BRACKET_PATTERN = re.compile(r"\[Calling tool:\s*(\w+)\((\{.*?\})\)\]", re.DOTALL)
+
+    # Degraded Nemotron/Qwen hybrid observed after long agentic transcripts:
+    # ``[Parameter: command]\npython ...\n[Parameter: timeout]\n30\n[/shell]``.
+    # The close tag is the only function-name carrier, so require at least one
+    # parameter block plus a conservative identifier before promoting it.
+    PARAMETER_CALL_PATTERN = re.compile(
+        r"(?P<body>\[Parameter:\s*[A-Za-z_][A-Za-z0-9_]*\]\s*.*?)"
+        r"\[/\s*(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*\]",
+        re.DOTALL,
+    )
+    PARAMETER_PATTERN = re.compile(
+        r"\[Parameter:\s*([A-Za-z_][A-Za-z0-9_]*)\]\s*"
+        r"(.*?)(?=\[Parameter:|\Z)",
+        re.DOTALL,
+    )
+
+    # Hold partial opener suffixes across token-sized stream chunks. Without
+    # this, a stream split as "[" + "Calling" + " tool" + ": ..." emits
+    # "[Calling tool" as assistant content before the complete marker lets the
+    # parser recognize and suppress the tool call.
+    _STREAMING_SENTINELS = ("<tool_call>", "[Calling tool:", "[Parameter:")
+
+    @staticmethod
+    def _parameter_value(value: str) -> Any:
+        value = value.strip()
+        try:
+            return json.loads(value)
+        except (TypeError, ValueError, json.JSONDecodeError):
+            return value
+
+    @classmethod
+    def _safe_content_prefix(cls, text: str) -> str:
+        max_hold = 0
+        for sentinel in cls._STREAMING_SENTINELS:
+            for length in range(min(len(text), len(sentinel) - 1), 0, -1):
+                if text.endswith(sentinel[:length]):
+                    max_hold = max(max_hold, length)
+                    break
+        return text if max_hold == 0 else text[:-max_hold]
+
+    @classmethod
+    def _emit_safe_content(
+        cls, previous_text: str, current_text: str
+    ) -> dict[str, Any] | None:
+        safe_previous = cls._safe_content_prefix(previous_text)
+        safe_current = cls._safe_content_prefix(current_text)
+        if len(safe_current) <= len(safe_previous):
+            return None
+        return {"content": safe_current[len(safe_previous) :]}
+
+    def flush_held_content(self, full_text: str) -> str:
+        """Release a partial opener at EOF when it was ordinary prose."""
+        return full_text[len(self._safe_content_prefix(full_text)) :]
 
     def extract_tool_calls(
         self, model_output: str, request: dict[str, Any] | None = None
@@ -111,6 +171,28 @@ class QwenToolParser(ToolParser):
         if xml_matches:
             cleaned_text = self.XML_PATTERN.sub("", cleaned_text).strip()
 
+        # Finally parse the degraded parameter-block form. It intentionally
+        # runs after the canonical formats and promotes only a fully closed
+        # call, so an ordinary prose mention such as ``[Parameter: x]`` remains
+        # content rather than becoming an executable proposal.
+        parameter_matches = list(self.PARAMETER_CALL_PATTERN.finditer(cleaned_text))
+        for match in parameter_matches:
+            arguments = {
+                key: self._parameter_value(value)
+                for key, value in self.PARAMETER_PATTERN.findall(match.group("body"))
+            }
+            if arguments:
+                tool_calls.append(
+                    {
+                        "id": generate_tool_id(),
+                        "name": match.group("name"),
+                        "arguments": json.dumps(arguments, ensure_ascii=False),
+                    }
+                )
+
+        if parameter_matches:
+            cleaned_text = self.PARAMETER_CALL_PATTERN.sub("", cleaned_text).strip()
+
         if tool_calls:
             return ExtractedToolCallInformation(
                 tools_called=True,
@@ -143,11 +225,13 @@ class QwenToolParser(ToolParser):
         """
         # Check for tool call markers
         has_tool_marker = (
-            "<tool_call>" in current_text or "[Calling tool:" in current_text
+            "<tool_call>" in current_text
+            or "[Calling tool:" in current_text
+            or "[Parameter:" in current_text
         )
 
         if not has_tool_marker:
-            return {"content": delta_text}
+            return self._emit_safe_content(previous_text, current_text)
 
         # Use the count of *successfully parsed* tool calls in previous_text
         # as the dedup offset, not raw close-marker count. If a malformed
@@ -157,8 +241,12 @@ class QwenToolParser(ToolParser):
         # one extra extract per delta but stays correct under malformed input.
         prev_close_count = previous_text.count("</tool_call>") + previous_text.count(
             ")]"
+        ) + len(self.PARAMETER_CALL_PATTERN.findall(previous_text))
+        cur_close_count = (
+            current_text.count("</tool_call>")
+            + current_text.count(")]")
+            + len(self.PARAMETER_CALL_PATTERN.findall(current_text))
         )
-        cur_close_count = current_text.count("</tool_call>") + current_text.count(")]")
 
         if cur_close_count <= prev_close_count:
             return None
