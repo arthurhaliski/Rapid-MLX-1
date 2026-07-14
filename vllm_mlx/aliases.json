@@ -1592,11 +1592,7 @@
     "is_moe": false,
     "supports_spec_decode": false,
     "supports_dflash": false,
-    "suffix_decoding_tier": "neutral",
-    "suffix_bench_speedup": {
-      "json_array": 1.005,
-      "tool_loop": 0.998
-    }
+    "suffix_decoding_tier": "unknown"
   },
   "ui-tars-7b-sft-8bit": {
     "hf_path": "mlx-community/UI-TARS-7B-SFT-8bit",
