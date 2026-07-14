@@ -1594,8 +1594,8 @@
     "supports_dflash": false,
     "suffix_decoding_tier": "neutral",
     "suffix_bench_speedup": {
-      "json_array": 1.001,
-      "tool_loop": 1.001
+      "json_array": 1.005,
+      "tool_loop": 0.998
     }
   },
   "ui-tars-7b-sft-8bit": {
