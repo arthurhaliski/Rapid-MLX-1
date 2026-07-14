@@ -1335,7 +1335,12 @@
     "is_hybrid": false,
     "is_moe": false,
     "supports_spec_decode": true,
-    "suffix_decoding_tier": "unknown"
+    "suffix_decoding_tier": "avoid",
+    "suffix_bench_speedup": {
+      "chat": 0.673,
+      "json_array": 0.935,
+      "tool_loop": 2.129
+    }
   },
   "vibethinker-1.5b-4bit": {
     "hf_path": "mlx-community/VibeThinker-1.5B-mlx-4bit",
@@ -1495,7 +1500,13 @@
     "is_moe": false,
     "supports_spec_decode": false,
     "supports_dflash": false,
-    "suffix_decoding_tier": "unknown"
+    "suffix_decoding_tier": "neutral",
+    "suffix_bench_speedup": {
+      "chat": 1.002,
+      "json_array": 1.003,
+      "tool_loop": 1.004,
+      "code_edit": 1.002
+    }
   },
   "ui-tars-1.5-7b-6bit": {
     "hf_path": "mlx-community/UI-TARS-1.5-7B-6bit",
@@ -1505,7 +1516,13 @@
     "is_moe": false,
     "supports_spec_decode": false,
     "supports_dflash": false,
-    "suffix_decoding_tier": "unknown"
+    "suffix_decoding_tier": "neutral",
+    "suffix_bench_speedup": {
+      "chat": 0.997,
+      "json_array": 1.004,
+      "tool_loop": 1.0,
+      "code_edit": 0.999
+    }
   },
   "ui-tars-1.5-7b-8bit": {
     "hf_path": "mlx-community/UI-TARS-1.5-7B-8bit",
@@ -1515,7 +1532,12 @@
     "is_moe": false,
     "supports_spec_decode": false,
     "supports_dflash": false,
-    "suffix_decoding_tier": "unknown"
+    "suffix_decoding_tier": "avoid",
+    "suffix_bench_speedup": {
+      "chat": 0.997,
+      "json_array": 0.998,
+      "code_edit": 0.997
+    }
   },
   "ui-tars-7b-dpo-4bit": {
     "hf_path": "mlx-community/UI-TARS-7B-DPO-4bit",
@@ -1525,7 +1547,13 @@
     "is_moe": false,
     "supports_spec_decode": false,
     "supports_dflash": false,
-    "suffix_decoding_tier": "unknown"
+    "suffix_decoding_tier": "neutral",
+    "suffix_bench_speedup": {
+      "chat": 1.0,
+      "json_array": 1.001,
+      "tool_loop": 1.0,
+      "code_edit": 0.998
+    }
   },
   "ui-tars-7b-dpo-6bit": {
     "hf_path": "mlx-community/UI-TARS-7B-DPO-6bit",
@@ -1535,7 +1563,12 @@
     "is_moe": false,
     "supports_spec_decode": false,
     "supports_dflash": false,
-    "suffix_decoding_tier": "unknown"
+    "suffix_decoding_tier": "neutral",
+    "suffix_bench_speedup": {
+      "chat": 1.0,
+      "json_array": 0.999,
+      "tool_loop": 0.996
+    }
   },
   "ui-tars-7b-dpo-8bit": {
     "hf_path": "mlx-community/UI-TARS-7B-DPO-8bit",
@@ -1545,7 +1578,11 @@
     "is_moe": false,
     "supports_spec_decode": false,
     "supports_dflash": false,
-    "suffix_decoding_tier": "unknown"
+    "suffix_decoding_tier": "neutral",
+    "suffix_bench_speedup": {
+      "chat": 0.995,
+      "json_array": 1.0
+    }
   },
   "ui-tars-7b-sft-4bit": {
     "hf_path": "mlx-community/UI-TARS-7B-SFT-4bit",
@@ -1555,7 +1592,11 @@
     "is_moe": false,
     "supports_spec_decode": false,
     "supports_dflash": false,
-    "suffix_decoding_tier": "unknown"
+    "suffix_decoding_tier": "neutral",
+    "suffix_bench_speedup": {
+      "json_array": 1.001,
+      "tool_loop": 1.001
+    }
   },
   "ui-tars-7b-sft-8bit": {
     "hf_path": "mlx-community/UI-TARS-7B-SFT-8bit",
@@ -1565,7 +1606,12 @@
     "is_moe": false,
     "supports_spec_decode": false,
     "supports_dflash": false,
-    "suffix_decoding_tier": "unknown"
+    "suffix_decoding_tier": "neutral",
+    "suffix_bench_speedup": {
+      "chat": 1.001,
+      "json_array": 0.998,
+      "tool_loop": 1.0
+    }
   },
   "ui-tars-72b-dpo-4bit": {
     "hf_path": "mlx-community/UI-TARS-72B-DPO-4bit",

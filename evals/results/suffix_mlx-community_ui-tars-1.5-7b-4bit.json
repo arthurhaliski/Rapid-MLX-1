@@ -1,0 +1,215 @@
+{
+  "model": "mlx-community/UI-TARS-1.5-7B-4bit",
+  "max_tokens": 256,
+  "runs": 3,
+  "vanilla_tps": {
+    "chat": 137.3,
+    "json_array": 137.5,
+    "tool_loop": 117.9,
+    "code_edit": 126.7
+  },
+  "suffix_tps": {
+    "chat": 137.5,
+    "json_array": 137.9,
+    "tool_loop": 118.4,
+    "code_edit": 126.9
+  },
+  "speedup": {
+    "chat": 1.002,
+    "json_array": 1.003,
+    "tool_loop": 1.004,
+    "code_edit": 1.002
+  },
+  "skipped": {},
+  "tier": "neutral",
+  "raw_runs": {
+    "vanilla": {
+      "chat": [
+        {
+          "tps": 137.3,
+          "completion_tokens": 116,
+          "decode_time": 0.845,
+          "total_time": 0.965,
+          "rejected_reason": null
+        },
+        {
+          "tps": 137.3,
+          "completion_tokens": 116,
+          "decode_time": 0.845,
+          "total_time": 0.972,
+          "rejected_reason": null
+        },
+        {
+          "tps": 137.0,
+          "completion_tokens": 116,
+          "decode_time": 0.847,
+          "total_time": 0.974,
+          "rejected_reason": null
+        }
+      ],
+      "json_array": [
+        {
+          "tps": 137.1,
+          "completion_tokens": 256,
+          "decode_time": 1.867,
+          "total_time": 2.027,
+          "rejected_reason": null
+        },
+        {
+          "tps": 137.6,
+          "completion_tokens": 256,
+          "decode_time": 1.86,
+          "total_time": 2.02,
+          "rejected_reason": null
+        },
+        {
+          "tps": 137.5,
+          "completion_tokens": 256,
+          "decode_time": 1.862,
+          "total_time": 2.021,
+          "rejected_reason": null
+        }
+      ],
+      "tool_loop": [
+        {
+          "tps": 117.8,
+          "completion_tokens": 256,
+          "decode_time": 2.173,
+          "total_time": 2.173,
+          "rejected_reason": null
+        },
+        {
+          "tps": 117.9,
+          "completion_tokens": 256,
+          "decode_time": 2.171,
+          "total_time": 2.171,
+          "rejected_reason": null
+        },
+        {
+          "tps": 118.2,
+          "completion_tokens": 256,
+          "decode_time": 2.167,
+          "total_time": 2.167,
+          "rejected_reason": null
+        }
+      ],
+      "code_edit": [
+        {
+          "tps": 126.7,
+          "completion_tokens": 256,
+          "decode_time": 2.021,
+          "total_time": 2.021,
+          "rejected_reason": null
+        },
+        {
+          "tps": 126.7,
+          "completion_tokens": 256,
+          "decode_time": 2.021,
+          "total_time": 2.021,
+          "rejected_reason": null
+        },
+        {
+          "tps": 126.6,
+          "completion_tokens": 256,
+          "decode_time": 2.021,
+          "total_time": 2.021,
+          "rejected_reason": null
+        }
+      ]
+    },
+    "suffix": {
+      "chat": [
+        {
+          "tps": 137.5,
+          "completion_tokens": 116,
+          "decode_time": 0.843,
+          "total_time": 0.966,
+          "rejected_reason": null
+        },
+        {
+          "tps": 137.4,
+          "completion_tokens": 116,
+          "decode_time": 0.844,
+          "total_time": 0.969,
+          "rejected_reason": null
+        },
+        {
+          "tps": 137.5,
+          "completion_tokens": 116,
+          "decode_time": 0.844,
+          "total_time": 0.97,
+          "rejected_reason": null
+        }
+      ],
+      "json_array": [
+        {
+          "tps": 137.5,
+          "completion_tokens": 256,
+          "decode_time": 1.861,
+          "total_time": 2.019,
+          "rejected_reason": null
+        },
+        {
+          "tps": 138.0,
+          "completion_tokens": 256,
+          "decode_time": 1.855,
+          "total_time": 2.01,
+          "rejected_reason": null
+        },
+        {
+          "tps": 137.9,
+          "completion_tokens": 256,
+          "decode_time": 1.856,
+          "total_time": 2.013,
+          "rejected_reason": null
+        }
+      ],
+      "tool_loop": [
+        {
+          "tps": 118.4,
+          "completion_tokens": 256,
+          "decode_time": 2.163,
+          "total_time": 2.163,
+          "rejected_reason": null
+        },
+        {
+          "tps": 118.2,
+          "completion_tokens": 256,
+          "decode_time": 2.166,
+          "total_time": 2.166,
+          "rejected_reason": null
+        },
+        {
+          "tps": 118.5,
+          "completion_tokens": 256,
+          "decode_time": 2.16,
+          "total_time": 2.16,
+          "rejected_reason": null
+        }
+      ],
+      "code_edit": [
+        {
+          "tps": 127.0,
+          "completion_tokens": 256,
+          "decode_time": 2.016,
+          "total_time": 2.016,
+          "rejected_reason": null
+        },
+        {
+          "tps": 126.9,
+          "completion_tokens": 256,
+          "decode_time": 2.017,
+          "total_time": 2.017,
+          "rejected_reason": null
+        },
+        {
+          "tps": 126.9,
+          "completion_tokens": 256,
+          "decode_time": 2.017,
+          "total_time": 2.017,
+          "rejected_reason": null
+        }
+      ]
+    }
+  }
+}
